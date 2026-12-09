@@ -1,18 +1,28 @@
 import os
 from dataclasses import dataclass
-from typing import List, Any
+from typing import Any
 
 from ensemble_ai.tools import (
-    ReadFileInput, read_file_tool,
-    SearchCodeInput, search_code_tool,
-    ReplaceLinesInput, replace_lines_tool,
-    RunSyntaxCheckInput, run_syntax_check_tool,
-    WriteAndRunExploitInput, write_and_run_exploit_tool,
-    GenerateWafRuleInput, generate_waf_rule_tool,
-    RunSastScanInput, run_sast_scan_tool,
-    GenerateComplianceReportInput, generate_compliance_report_tool,
-    RequestHumanApprovalInput, request_human_approval_tool
+    GenerateComplianceReportInput,
+    GenerateWafRuleInput,
+    ReadFileInput,
+    ReplaceLinesInput,
+    RequestHumanApprovalInput,
+    RunSastScanInput,
+    RunSyntaxCheckInput,
+    SearchCodeInput,
+    WriteAndRunExploitInput,
+    generate_compliance_report_tool,
+    generate_waf_rule_tool,
+    read_file_tool,
+    replace_lines_tool,
+    request_human_approval_tool,
+    run_sast_scan_tool,
+    run_syntax_check_tool,
+    search_code_tool,
+    write_and_run_exploit_tool,
 )
+
 
 @dataclass
 class AgentConfig:
@@ -21,10 +31,11 @@ class AgentConfig:
     goal: str
     backstory: str
     custom_instructions: str
-    tools: List[Any]
+    tools: list[Any]
     model: str
 
-def get_agent_configs() -> List[AgentConfig]:
+
+def get_agent_configs() -> list[AgentConfig]:
     """Returns the configuration, role, goal, backstory, and tools for each of the 5 agents."""
     
     # 1. Triage Agent

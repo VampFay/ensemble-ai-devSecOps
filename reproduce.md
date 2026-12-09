@@ -3,7 +3,7 @@
 This guide covers two paths:
 
 1. A deterministic replay that works without Band or LLM credentials.
-2. The full 5-agent Band swarm used for the hackathon prototype.
+2. The full 5-agent Band swarm workflow.
 
 ---
 

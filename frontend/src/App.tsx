@@ -78,10 +78,11 @@ export default function App() {
     let reconnectTimer: ReturnType<typeof setTimeout>;
 
     const connect = () => {
+      const wsProtocol = window.location.protocol === 'https:' ? 'wss' : 'ws';
       let wsUrl =
         window.location.port === '3000' || window.location.port === '5173'
-          ? `ws://${window.location.hostname}:8501/ws`
-          : `ws://${window.location.host}/ws`;
+          ? `${wsProtocol}://${window.location.hostname}:8501/ws`
+          : `${wsProtocol}://${window.location.host}/ws`;
 
       if (adminApiKey) {
         wsUrl += `?api_key=${encodeURIComponent(adminApiKey)}`;

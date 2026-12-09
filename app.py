@@ -1,17 +1,18 @@
-import os
 import asyncio
 import hmac
 import json
-from collections import defaultdict
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect, Request, HTTPException, Depends, Header
-from fastapi.responses import HTMLResponse, FileResponse, JSONResponse, PlainTextResponse
-from fastapi.staticfiles import StaticFiles
-import uvicorn
-import ensemble_ai.db as db
-import ensemble_ai.crypto as crypto
-from ensemble_ai import workflow
-
 import logging
+import os
+from collections import defaultdict
+
+import uvicorn
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse
+from fastapi.staticfiles import StaticFiles
+
+import ensemble_ai.crypto as crypto
+import ensemble_ai.db as db
+from ensemble_ai import workflow
 
 state_changed_event = asyncio.Event()
 
@@ -87,7 +88,7 @@ async def metrics():
 @app.get("/")
 async def get_dashboard():
     index_path = os.path.join(frontend_dist, "index.html")
-    if os.path.exists(index_path):
+    if await asyncio.to_thread(os.path.exists, index_path):
         return FileResponse(index_path)
     return HTMLResponse("<h1>Ensemble AI — Frontend not built. Run ./start.sh first.</h1>", status_code=503)
 
@@ -140,9 +141,9 @@ async def trigger_sast(request: Request, auth=Depends(_check_admin_auth)):
         vulnerabilities_created = workflow.ingest_sast_report(sast_report)
         state_changed_event.set()
         return {"status": "triggered", "vulnerabilities_created": vulnerabilities_created}
-    except Exception as e:
-        logger.error(f"Failed to process trigger: {e}")
-        return JSONResponse({"error": f"Failed to process trigger: {str(e)}"}, status_code=400)
+    except Exception:
+        logger.exception("Failed to process trigger")
+        return JSONResponse({"error": "Invalid SAST trigger payload"}, status_code=400)
 
 
 # OPT:7 — rate limiting on WebSocket connections (prevent DoS via connection flooding)
@@ -184,7 +185,7 @@ async def websocket_endpoint(websocket: WebSocket):
             try:
                 await asyncio.wait_for(state_changed_event.wait(), timeout=1.0)
                 state_changed_event.clear()
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 pass
 
             state = db.get_full_state()
@@ -203,6 +204,6 @@ async def websocket_endpoint(websocket: WebSocket):
 
 if __name__ == "__main__":
     # Platforms (Railway/Render/Fly.io) inject PORT; fall back to 8501 for local dev.
-    port = int(os.environ.get("PORT", 8501))
+    port = int(os.environ.get("PORT", "8501"))
     logger.info(f"ENSEMBLE C2 WebSocket Server starting on port {port}...")
     uvicorn.run(app, host="0.0.0.0", port=port, log_level="info")

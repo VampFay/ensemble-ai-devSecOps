@@ -10,8 +10,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         nodejs \
     && rm -rf /var/lib/apt/lists/*
 
-# uv for fast dependency install
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
+# uv for fast dependency install (pinned version)
+COPY --from=ghcr.io/astral-sh/uv:0.13.13 /uv /usr/local/bin/uv
 
 WORKDIR /app
 
@@ -23,8 +23,13 @@ RUN uv sync --frozen --no-dev
 COPY . .
 
 # Pre-built frontend is already in frontend/dist/ (committed to repo)
-# Ensure runtime dirs exist
-RUN mkdir -p scratch waf_rules reports
+# Create non-root user and ensure write access to runtime directories
+RUN groupadd --system appuser \
+    && useradd --system --gid appuser --home-dir /app --shell /usr/sbin/nologin appuser \
+    && mkdir -p /app/scratch /app/waf_rules /app/reports \
+    && chown -R appuser:appuser /app/scratch /app/waf_rules /app/reports
+
+USER appuser
 
 # Health check — Railway/Render/Fly all support HTTP health probes
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
@@ -33,4 +38,4 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
 EXPOSE 8501
 
 # Default to web process (override with `flyctl deploy --dockerfile-arg CMD=worker` for the agent swarm)
-CMD ["uv", "run", "uvicorn", "app:app", "--host=0.0.0.0", "--port=8501"]
+CMD ["uv", "run", "--no-sync", "uvicorn", "app:app", "--host=0.0.0.0", "--port=8501"]

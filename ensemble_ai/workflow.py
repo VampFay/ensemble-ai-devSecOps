@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import logging.handlers
 import os
 import urllib.request
 from datetime import datetime
@@ -21,12 +22,10 @@ def _forward_to_siem(agent: str, msg: str, status: str) -> None:
     if not siem_host:
         return
     try:
-        import logging.handlers
-
         siem_logger = logging.getLogger("ensemble_ai.siem")
         if not siem_logger.handlers:
             handler = logging.handlers.SysLogHandler(
-                address=(siem_host, int(os.environ.get("SIEM_PORT", 514)))
+                address=(siem_host, int(os.environ.get("SIEM_PORT", "514")))
             )
             siem_logger.addHandler(handler)
             siem_logger.setLevel(logging.INFO)

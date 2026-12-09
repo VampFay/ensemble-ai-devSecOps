@@ -14,3 +14,18 @@ dependencies = [
     "cryptography>=42.0.0",
     "prometheus-client>=0.20.0",
 ]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "ASYNC", "PLW"]
+ignore = ["E501", "B008", "PLW0603"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["ensemble_ai"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

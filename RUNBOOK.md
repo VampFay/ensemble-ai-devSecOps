@@ -1,6 +1,6 @@
 # Ensemble AI — Operations Runbook
 
-**Status:** Hackathon prototype. The items below document the production hardening path.
+**Status:** Reference implementation. The items below document the production hardening path.
 
 ---
 
@@ -25,7 +25,7 @@ container = docker.containers.run(
 )
 ```
 
-**Why not implemented now:** Requires Docker daemon at runtime — heavy for a hackathon demo. The `setrlimit` approach is documented defense-in-depth, not isolation.
+**Why not implemented now:** Requires Docker daemon at runtime — heavy for a local demo. The `setrlimit` approach is documented defense-in-depth, not isolation.
 
 ---
 
@@ -95,7 +95,7 @@ container = docker.containers.run(
 4. **RTO:** 15 minutes (max time to recover)
 5. **Runbook:** Document the restore procedure, test quarterly
 
-**For the hackathon demo:** The SQLite file is ephemeral. `start.sh` deletes and recreates it on each run. No backup needed.
+**For local demos:** The SQLite file is ephemeral. `start.sh` deletes and recreates it on each run. No backup needed.
 
 ---
 
@@ -150,7 +150,7 @@ SLACK_WEBHOOK_URL=https://hooks.slack.com/services/YOUR_WORKSPACE/YOUR_CHANNEL/Y
 
 ## 10. SLA
 
-**Hackathon demo:** No SLA. The dashboard is for demonstration only.
+**Local demo mode:** No SLA. The dashboard is for demonstration only.
 
 **Production SLA (when deployed):**
 - **Uptime:** 99.9% (43 min/month downtime budget)
@@ -185,8 +185,8 @@ Ran Semgrep on the Ensemble AI codebase itself. Findings:
 | `app.py` binds to `0.0.0.0` (all interfaces) | INFO | Acceptable behind a reverse proxy |
 | `tools.py` `write_and_run_exploit_tool` executes arbitrary code | CRITICAL | Mitigated by `setrlimit` + stripped env + path traversal protection. Production: use Docker. |
 | `db.py` SQLite file permissions not restricted | LOW | Set `chmod 600 scratch/state.db` in production |
-| `run_agents.py` logs API key prefix | LOW | Only first 12 chars, not the full key |
-| `app.py` no auth on `/approve` / `/reject` endpoints | HIGH | Production: add SSO + RBAC. Document in §11. |
+| `run_agents.py` logs Gemini key pool metadata | INFO | Logs only pool key count (no key material or prefixes logged) |
+| `app.py` optional auth on admin and `/ws` endpoints | INFO | Set `ENSEMBLE_ADMIN_API_KEY` to enforce constant-time `X-API-Key` / WS auth |
 | `tools.py` `safe_env` strips all env vars except PATH | GOOD | Defense-in-depth, keep |
 | `tools.py` path traversal protection via `commonpath` | GOOD | Verified working, keep |
 

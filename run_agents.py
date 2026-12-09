@@ -2,15 +2,17 @@ import asyncio
 import logging
 import os
 import random
-from dotenv import load_dotenv
+import sys
+from typing import Any
 
-from band import Agent, AdapterFeatures, Emit, Capability
+from band import AdapterFeatures, Agent, Capability, Emit
 from band.adapters import CrewAIAdapter
 from band.config import load_agent_config
+from dotenv import load_dotenv
 
-from ensemble_ai.agents import get_agent_configs
 import ensemble_ai.crypto as crypto
 import ensemble_ai.db as db
+from ensemble_ai.agents import get_agent_configs
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)
@@ -30,7 +32,7 @@ def _bootstrap_env() -> str:
                  "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "GOOGLE_GEMINI_BASE_URL"):
         old = os.environ.pop(_var, None)
         if old:
-            logger.warning(f"Removed shell-injected override: {_var}={old[:40]!r}")
+            logger.warning(f"Removed shell-injected override: {_var}")
 
     # Key rotation: GOOGLE_API_KEY can be "key1,key2,key3" — pick one at random.
     # This spreads load across multiple Gemini projects to avoid 429 storms.
@@ -38,7 +40,7 @@ def _bootstrap_env() -> str:
     if google_keys:
         chosen = random.choice(google_keys)
         os.environ["GEMINI_API_KEY"] = chosen
-        logger.info(f"Gemini key injected from GOOGLE_API_KEY pool ({len(google_keys)} keys, using {chosen[:12]}...)")
+        logger.info(f"Gemini key injected from GOOGLE_API_KEY pool ({len(google_keys)} keys)")
     gemini_key = os.getenv("GEMINI_API_KEY", "")
     if not gemini_key or gemini_key.startswith("ollama"):
         logger.error("No valid GEMINI_API_KEY! Set GOOGLE_API_KEY in .env (comma-separated for rotation).")
@@ -46,7 +48,7 @@ def _bootstrap_env() -> str:
     return gemini_key
 
 
-async def start_agent(config_name: str, role: str, goal: str, backstory: str, custom_section: str, ws_url: str, rest_url: str, additional_tools: list = None, model: str = "gemini/gemini-2.5-flash-lite"):
+async def start_agent(config_name: str, role: str, goal: str, backstory: str, custom_section: str, ws_url: str, rest_url: str, additional_tools: list[Any] | None = None, model: str = "gemini/gemini-2.5-flash-lite"):
     max_retries = 3
     retry_delay = 5  # seconds
 
@@ -148,4 +150,4 @@ if __name__ == "__main__":
         asyncio.run(main())
     except Exception as e:
         logger.error(f"Fatal error during agent swarm execution: {e}")
-        exit(1)
+        sys.exit(1)

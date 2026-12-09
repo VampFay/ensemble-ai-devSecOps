@@ -1,6 +1,7 @@
 import asyncio
 import hashlib
 import hmac
+import json
 import logging
 import os
 import resource
@@ -14,10 +15,10 @@ import ensemble_ai.db as db
 from ensemble_ai.cve_mapping import enrich_finding
 from ensemble_ai.workflow import (
     compute_confidence as _compute_confidence,
+)
+from ensemble_ai.workflow import (
     request_approval,
     update_state,
-    _forward_to_siem,
-    _send_slack_alert,
 )
 
 logger = logging.getLogger(__name__)
@@ -35,15 +36,15 @@ class ReadFileInput(BaseModel):
 async def read_file_tool(input_data: ReadFileInput) -> str:
     logger.info(f"[Tool: readfile] Request to read: {input_data.path} (by {input_data.agent_role})")
     try:
-        target_path = os.path.abspath(input_data.path)
-        cwd = os.getcwd()
-        if os.path.commonpath([cwd, target_path]) != cwd:
-            return "Error: Access denied."
-        if not os.path.exists(target_path):
-            return f"Error: File not found: {input_data.path}"
-            
         def _read():
-            with open(target_path, "r", encoding="utf-8", errors="replace") as f:
+            target_path = os.path.abspath(input_data.path)
+            cwd = os.getcwd()
+            if os.path.commonpath([cwd, target_path]) != cwd:
+                return "Error: Access denied."
+            if not os.path.exists(target_path):
+                return f"Error: File not found: {input_data.path}"
+
+            with open(target_path, encoding="utf-8", errors="replace") as f:
                 lines = f.readlines()
                 raw_code = "".join(lines)
 
@@ -97,7 +98,7 @@ async def search_code_tool(input_data: SearchCodeInput) -> str:
                 if any(file.endswith(ext) for ext in allowed_extensions):
                     path = os.path.normpath(os.path.join(root, file))
                     try:
-                        with open(path, "r", encoding="utf-8", errors="replace") as f:
+                        with open(path, encoding="utf-8", errors="replace") as f:
                             for i, line in enumerate(f):
                                 if query in line:
                                     results.append(f"{path}:{i+1}: {line.strip()}")
@@ -133,13 +134,13 @@ class ReplaceLinesInput(BaseModel):
 async def replace_lines_tool(input_data: ReplaceLinesInput) -> str:
     logger.info(f"[Tool: replacelines] Request to modify {input_data.path} lines {input_data.start_line}-{input_data.end_line}")
     try:
-        target_path = os.path.abspath(input_data.path)
-        cwd = os.getcwd()
-        if os.path.commonpath([cwd, target_path]) != cwd:
-            return "Error: Access denied."
-        
         def _patch():
-            with open(target_path, "r", encoding="utf-8", errors="replace") as f:
+            target_path = os.path.abspath(input_data.path)
+            cwd = os.getcwd()
+            if os.path.commonpath([cwd, target_path]) != cwd:
+                return "Error: Access denied."
+
+            with open(target_path, encoding="utf-8", errors="replace") as f:
                 lines = f.readlines()
             
             if input_data.start_line < 1 or input_data.start_line > len(lines):
@@ -162,7 +163,8 @@ async def replace_lines_tool(input_data: ReplaceLinesInput) -> str:
                     f.writelines(lines)
                 os.replace(temp_path, target_path)
             except Exception as e:
-                if os.path.exists(temp_path): os.remove(temp_path)
+                if os.path.exists(temp_path):
+                    os.remove(temp_path)
                 raise e
             
             # Push full remediation context to dashboard
@@ -232,8 +234,13 @@ async def run_sast_scan_tool(input_data: RunSastScanInput) -> str:
     logger.info(f"[Tool: runsast] Request to scan: {input_data.path}")
     update_state("AUDITOR", f"Executing SAST scan on {input_data.path}", "INFO", step=4)
     try:
-        target_path = os.path.abspath(input_data.path)
-        if not os.path.exists(target_path): return "Error: File not found."
+        def _resolve_target() -> str | None:
+            resolved = os.path.abspath(input_data.path)
+            return resolved if os.path.exists(resolved) else None
+
+        target_path = await asyncio.to_thread(_resolve_target)
+        if not target_path:
+            return "Error: File not found."
         
         process = await asyncio.create_subprocess_exec(
             "uv", "run", "semgrep", "scan", "--config=auto", "--json", target_path,
@@ -241,12 +248,11 @@ async def run_sast_scan_tool(input_data: RunSastScanInput) -> str:
         )
         try:
             stdout, stderr = await asyncio.wait_for(process.communicate(), timeout=20.0)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             process.kill()
             return "Error: SAST scan timed out."
             
         try:
-            import json
             results = json.loads(stdout.decode())
             findings = results.get("results", [])
             
@@ -284,7 +290,6 @@ async def run_sast_scan_tool(input_data: RunSastScanInput) -> str:
             top = findings[0]
             severity = top.get('extra', {}).get('severity', 'WARNING')
             check_id = top.get('check_id', 'unknown-rule')
-            message = top.get('extra', {}).get('message', 'Vulnerability detected')
             
             # Map severity to confidence reduction (ERROR findings reduce confidence more)
             severity_penalty = {"ERROR": 30, "WARNING": 15, "INFO": 5}
@@ -303,7 +308,7 @@ async def run_sast_scan_tool(input_data: RunSastScanInput) -> str:
 
             # OPT:2 — dedupe is now handled by DB unique index + INSERT OR IGNORE.
             # create_vulnerability returns existing ID if (target_file, cwe_id) already exists.
-            vuln_id = db.create_vulnerability(
+            db.create_vulnerability(
                 target_file=input_data.path,
                 vuln_class=check_id,
                 cwe_id=cwe_info['cwe_id'],
@@ -351,9 +356,12 @@ async def write_and_run_exploit_tool(input_data: WriteAndRunExploitInput) -> str
     vuln_class = input_data.vulnerability_class or "Unknown"
     
     try:
-        os.makedirs("scratch", exist_ok=True)
-        with open(filename, "w", encoding="utf-8") as f:
-            f.write(input_data.code)
+        def _write_exploit():
+            os.makedirs("scratch", exist_ok=True)
+            with open(filename, "w", encoding="utf-8") as f:
+                f.write(input_data.code)
+
+        await asyncio.to_thread(_write_exploit)
             
         def set_limits():
             # 50 MB address space, 5s CPU — keeps exploits contained.
@@ -372,7 +380,7 @@ async def write_and_run_exploit_tool(input_data: WriteAndRunExploitInput) -> str
         )
         try:
             stdout, stderr = await asyncio.wait_for(process.communicate(), timeout=10.0)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             process.kill()
             return "Error: Exploit execution timed out or was killed by resource limits."
             
@@ -412,7 +420,7 @@ async def write_and_run_exploit_tool(input_data: WriteAndRunExploitInput) -> str
                 exploit_status="BLOCKED",
                 patch_status="VERIFIED",
                 confidence=confidence,
-                signature_type=f"ZERO-DAY (MITIGATED)",
+                signature_type="ZERO-DAY (MITIGATED)",
                 security_impact=f"Patch prevents {vuln_class} exploitation",
                 deploy_status="READY"
             )
@@ -430,8 +438,10 @@ async def write_and_run_exploit_tool(input_data: WriteAndRunExploitInput) -> str
             )
         
         parts = ["=== Exploit Execution Results (Sandboxed) ==="]
-        if out: parts.append(f"STDOUT:\n{out}")
-        if err: parts.append(f"STDERR:\n{err}")
+        if out:
+            parts.append(f"STDOUT:\n{out}")
+        if err:
+            parts.append(f"STDERR:\n{err}")
         return "\n".join(parts) if len(parts) > 1 else "Exploit executed silently."
         
     except Exception as e:
@@ -451,14 +461,18 @@ class GenerateWafRuleInput(BaseModel):
 async def generate_waf_rule_tool(input_data: GenerateWafRuleInput) -> str:
     logger.info(f"[Tool: wafrule] Generating WAF rule: {input_data.filename}")
     try:
-        os.makedirs("waf_rules", exist_ok=True)
         # Sanitize filename — prevent path traversal (e.g., "../../etc/cron.d/evil")
         safe_filename = os.path.basename(input_data.filename)
         if not safe_filename or safe_filename != input_data.filename:
             return f"Error: Invalid filename '{input_data.filename}' — must be a simple filename, no path components."
         filepath = os.path.join("waf_rules", safe_filename)
-        with open(filepath, "w", encoding="utf-8") as f:
-            f.write(input_data.rule_content)
+
+        def _write_waf():
+            os.makedirs("waf_rules", exist_ok=True)
+            with open(filepath, "w", encoding="utf-8") as f:
+                f.write(input_data.rule_content)
+
+        await asyncio.to_thread(_write_waf)
         
         update_state(
             "RELEASE_MGR",
@@ -486,7 +500,7 @@ class GenerateComplianceReportInput(BaseModel):
     sign_off: str = Field("Ensemble Swarm Automated Compliance Gate", description="Signing authority.")
 
 async def generate_compliance_report_tool(input_data: GenerateComplianceReportInput) -> str:
-    logger.info(f"[Tool: compliance] Generating compliance report")
+    logger.info("[Tool: compliance] Generating compliance report")
     try:
         os.makedirs("reports", exist_ok=True)
         timestamp = datetime.now().strftime('%Y-%m-%d %H:%M:%S')

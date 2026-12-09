@@ -1,7 +1,7 @@
-import sqlite3
-import os
-import time
 import logging
+import os
+import sqlite3
+import time
 
 logger = logging.getLogger(__name__)
 DB_PATH = "scratch/state.db"
@@ -38,7 +38,7 @@ def get_db_connection():
     return conn
 
 def init_db():
-    os.makedirs("scratch", exist_ok=True)
+    os.makedirs(os.path.dirname(DB_PATH) or ".", exist_ok=True)
     conn = get_db_connection()
     cursor = conn.cursor()
 
@@ -149,7 +149,7 @@ def init_db():
     conn.close()
 
 
-def log_audit(actor: str, action: str, vuln_id: int = None, details: str = ""):
+def log_audit(actor: str, action: str, vuln_id: int | None = None, details: str = ""):
     """Record a human action in the audit log (for SOC2 compliance)."""
     ts = time.strftime('%Y-%m-%d %H:%M:%S')
     conn = get_db_connection()
@@ -161,7 +161,7 @@ def log_audit(actor: str, action: str, vuln_id: int = None, details: str = ""):
     conn.close()
 
 
-def create_vulnerability(target_file: str, vuln_class: str, cwe_id: str = "", cvss: float = 0.0) -> int:
+def create_vulnerability(target_file: str, vuln_class: str, cwe_id: str = "", cvss: float = 0.0) -> int | None:
     """Register a new vulnerability in the multi-vuln registry. Returns the vuln_id.
     OPT:2 — uses INSERT OR IGNORE + unique index for race-free dedupe.
     If the (target_file, cwe_id) combo already exists, returns the existing ID."""
@@ -251,46 +251,63 @@ def update_system_state(
     params = []
 
     if agent is not None:
-        fields.append("active_agent = ?"); params.append(agent)
+        fields.append("active_agent = ?")
+        params.append(agent)
     if step is not None:
-        fields.append("timeline_step = ?"); params.append(step)
+        fields.append("timeline_step = ?")
+        params.append(step)
         if step == 1:
             # bug:4 fix — always increment metric_critical on a new Triage (new cycle).
             # Old code only incremented if run_start_time was 0, which meant the counter
             # got stuck at 1 after the first cycle completed.
             fields.append("metric_critical = metric_critical + 1")
-            fields.append("run_start_time = ?"); params.append(time.time())
+            fields.append("run_start_time = ?")
+            params.append(time.time())
     if target_file is not None:
-        fields.append("target_file = ?"); params.append(target_file)
+        fields.append("target_file = ?")
+        params.append(target_file)
     if code_before is not None:
-        fields.append("code_before = ?"); params.append(_encrypt(code_before))
+        fields.append("code_before = ?")
+        params.append(_encrypt(code_before))
     if code_after is not None:
-        fields.append("code_after = ?"); params.append(_encrypt(code_after))
+        fields.append("code_after = ?")
+        params.append(_encrypt(code_after))
         # When patch lands, compute MTTR from run_start_time
         row = cursor.execute("SELECT run_start_time FROM system_state WHERE id = 1").fetchone()
         if row and row[0] and row[0] > 0:
             elapsed = round(time.time() - row[0], 1)
-            fields.append("metric_mttr_seconds = ?"); params.append(elapsed)
+            fields.append("metric_mttr_seconds = ?")
+            params.append(elapsed)
     if exploit_status is not None:
-        fields.append("exploit_status = ?"); params.append(exploit_status)
+        fields.append("exploit_status = ?")
+        params.append(exploit_status)
     if patch_status is not None:
-        fields.append("patch_status = ?"); params.append(patch_status)
+        fields.append("patch_status = ?")
+        params.append(patch_status)
     if confidence is not None:
-        fields.append("confidence = ?"); params.append(confidence)
+        fields.append("confidence = ?")
+        params.append(confidence)
     if signature_type is not None:
-        fields.append("signature_type = ?"); params.append(signature_type)
+        fields.append("signature_type = ?")
+        params.append(signature_type)
     if root_cause is not None:
-        fields.append("root_cause = ?"); params.append(_encrypt(root_cause))
+        fields.append("root_cause = ?")
+        params.append(_encrypt(root_cause))
     if fix_applied is not None:
-        fields.append("fix_applied = ?"); params.append(_encrypt(fix_applied))
+        fields.append("fix_applied = ?")
+        params.append(_encrypt(fix_applied))
     if security_impact is not None:
-        fields.append("security_impact = ?"); params.append(_encrypt(security_impact))
+        fields.append("security_impact = ?")
+        params.append(_encrypt(security_impact))
     if waf_rule_file is not None:
-        fields.append("waf_rule_file = ?"); params.append(waf_rule_file)
+        fields.append("waf_rule_file = ?")
+        params.append(waf_rule_file)
     if deploy_status is not None:
-        fields.append("deploy_status = ?"); params.append(deploy_status)
+        fields.append("deploy_status = ?")
+        params.append(deploy_status)
     if run_start_time is not None:
-        fields.append("run_start_time = ?"); params.append(run_start_time)
+        fields.append("run_start_time = ?")
+        params.append(run_start_time)
 
     if fields:
         # fields contains hardcoded column names (not user input); params uses parameterized ? placeholders.
