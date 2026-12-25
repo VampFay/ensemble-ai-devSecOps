@@ -28,13 +28,13 @@ Use this path for local evaluation without external agent credentials or LLM API
 git clone https://github.com/VampFay/ensemble-ai-devsecops.git
 cd ensemble-ai-devsecops
 uv sync
-uv run python app.py
+ENSEMBLE_ALLOW_UNAUTH_LOCAL=1 uv run python app.py
 ```
 
 In a second terminal:
 
 ```bash
-uv run python demo_replay.py --scenario php
+ENSEMBLE_ALLOW_UNAUTH_LOCAL=1 uv run python demo_replay.py --scenario php
 ```
 
 Open `http://localhost:8501`.
@@ -42,9 +42,9 @@ Open `http://localhost:8501`.
 Available scenarios:
 
 ```bash
-uv run python demo_replay.py --scenario php
-uv run python demo_replay.py --scenario ssrf
-uv run python demo_replay.py --scenario bola
+ENSEMBLE_ALLOW_UNAUTH_LOCAL=1 uv run python demo_replay.py --scenario php
+ENSEMBLE_ALLOW_UNAUTH_LOCAL=1 uv run python demo_replay.py --scenario ssrf
+ENSEMBLE_ALLOW_UNAUTH_LOCAL=1 uv run python demo_replay.py --scenario bola
 ```
 
 The replay writes the same SQLite telemetry shape used by the live agents, so the dashboard exercises the real WebSocket server, timeline, logs, code diff, WAF artifact, and compliance-report path.
@@ -52,7 +52,7 @@ The replay writes the same SQLite telemetry shape used by the live agents, so th
 By default, `demo_replay.py` auto-approves the release step so reviewers are never blocked by a second terminal or browser click. To exercise the human approval gate, run:
 
 ```bash
-uv run python demo_replay.py --scenario php --interactive-approval
+ENSEMBLE_ALLOW_UNAUTH_LOCAL=1 uv run python demo_replay.py --scenario php --interactive-approval
 ```
 
 Then click **Approve** or **Reject** in the dashboard before the approval timeout expires.
