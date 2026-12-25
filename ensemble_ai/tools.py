@@ -9,6 +9,7 @@ import secrets
 import subprocess
 import sys
 import uuid
+from contextlib import suppress
 from datetime import datetime
 from pathlib import Path
 
@@ -385,8 +386,9 @@ async def write_and_run_exploit_tool(input_data: WriteAndRunExploitInput) -> str
 
         def set_limits():
             resource.setrlimit(resource.RLIMIT_CPU, (5, 5))
-            if ext != "js":  # V8 reserves >100MB virtual address space even for trivial scripts
-                resource.setrlimit(resource.RLIMIT_AS, (256 << 20, 256 << 20))
+            if ext != "js" and sys.platform.startswith("linux"):
+                with suppress(OSError, ValueError):
+                    resource.setrlimit(resource.RLIMIT_AS, (256 << 20, 256 << 20))
 
         safe_env = {"PATH": os.environ.get("PATH", "")}
 
