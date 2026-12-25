@@ -145,10 +145,12 @@ PATCHES = {
     ),
     "ssrf": (
         "parsed = urllib.parse.urlparse(target_url)\n"
-        "if parsed.scheme != 'https':\n"
+        "if parsed.scheme != 'https' or not parsed.hostname:\n"
         "    raise HTTPException(status_code=400, detail='Only HTTPS receipt URLs are allowed')\n"
-        "if parsed.hostname in {'localhost', '127.0.0.1', '169.254.169.254'}:\n"
-        "    raise HTTPException(status_code=400, detail='Blocked internal destination')"
+        "for _fam, _type, _proto, _canon, sockaddr in socket.getaddrinfo(parsed.hostname, None):\n"
+        "    ip = ipaddress.ip_address(sockaddr[0])\n"
+        "    if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_reserved or ip.is_unspecified:\n"
+        "        raise HTTPException(status_code=400, detail='Blocked internal or non-public destination')"
     ),
     "bola": (
         "if (record.owner_id !== req.user.id) {\n"
@@ -161,9 +163,14 @@ PATCHES = {
 
 def reset_state() -> None:
     scratch_dir = PROJECT_ROOT / "scratch"
-    if scratch_dir.exists():
-        shutil.rmtree(scratch_dir)
     scratch_dir.mkdir(exist_ok=True)
+    for item in scratch_dir.iterdir():
+        if item.name.startswith(".dev_"):
+            continue
+        if item.is_dir():
+            shutil.rmtree(item)
+        else:
+            item.unlink()
     crypto.init_key()
     db.init_db()
 
