@@ -79,16 +79,13 @@ export default function App() {
 
     const connect = () => {
       const wsProtocol = window.location.protocol === 'https:' ? 'wss' : 'ws';
-      let wsUrl =
+      const wsUrl =
         window.location.port === '3000' || window.location.port === '5173'
           ? `${wsProtocol}://${window.location.hostname}:8501/ws`
           : `${wsProtocol}://${window.location.host}/ws`;
 
-      if (adminApiKey) {
-        wsUrl += `?api_key=${encodeURIComponent(adminApiKey)}`;
-      }
-
-      ws = new WebSocket(wsUrl);
+      const protocols = adminApiKey ? ['ensemble-v1', adminApiKey] : ['ensemble-v1'];
+      ws = new WebSocket(wsUrl, protocols);
 
       ws.onmessage = (event) => {
         try {
