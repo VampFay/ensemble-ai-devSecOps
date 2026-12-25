@@ -100,6 +100,6 @@ def test_websocket_rate_limit_enforced(secure_client: TestClient) -> None:
 
 def test_slack_webhook_blocks_non_slack_ssrf_urls(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("SLACK_WEBHOOK_URL", "http://169.254.169.254/latest/meta-data/")
-    with patch("ensemble_ai.workflow.urllib.request.urlopen") as mock_open:
+    with patch("ensemble_ai.workflow.http.client.HTTPSConnection") as mock_open:
         workflow._send_slack_alert("test alert")
         mock_open.assert_not_called()

@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
+import http.client
 import json
 import logging
 import logging.handlers
 import os
 import urllib.parse
-import urllib.request
 from datetime import datetime
 from typing import Any
 
@@ -46,9 +46,15 @@ def _send_slack_alert(msg: str) -> None:
         return
     try:
         data = json.dumps({"text": f"Ensemble AI Alert: {msg}"}).encode()
-        req = urllib.request.Request(webhook, data=data, headers={"Content-Type": "application/json"})
-        with urllib.request.urlopen(req, timeout=5):
-            pass
+        path = parsed.path or "/"
+        if parsed.query:
+            path = f"{path}?{parsed.query}"
+        conn = http.client.HTTPSConnection("hooks.slack.com", timeout=5)
+        try:
+            conn.request("POST", path, body=data, headers={"Content-Type": "application/json"})
+            conn.getresponse().read()
+        finally:
+            conn.close()
     except Exception as exc:
         logger.debug("Slack alert failed: %s", exc)
 
