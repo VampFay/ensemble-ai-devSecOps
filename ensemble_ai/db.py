@@ -279,9 +279,8 @@ def update_system_state(
             params.append(run_start_time)
 
         if fields:
-            # nosemgrep: python.sqlalchemy.security.sqlalchemy-execute-raw-query
             sql = f"UPDATE system_state SET {', '.join(fields)} WHERE id = 1"
-            cursor.execute(sql, params)
+            cursor.execute(sql, params)  # nosemgrep: python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query
     invalidate_state_cache()
 
 
