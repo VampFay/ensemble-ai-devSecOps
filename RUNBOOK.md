@@ -119,7 +119,7 @@ container = docker.containers.run(
 
 ## 8. SIEM Integration
 
-**Current:** `_forward_to_siem()` in `tools.py` forwards `COMPROMISED`, `SECURED`, `ERROR` events via syslog (RFC 5424) using stdlib `logging.handlers.SysLogHandler`.
+**Current:** `_forward_to_siem()` in `ensemble_ai/workflow.py` forwards `COMPROMISED`, `SECURED`, `ERROR` events via syslog (RFC 5424) using stdlib `logging.handlers.SysLogHandler`.
 
 **Configuration:** Set env vars:
 ```
@@ -135,7 +135,7 @@ SIEM_PORT=514
 
 ## 9. Alerting
 
-**Current:** `_send_slack_alert()` in `tools.py` sends a Slack message on `COMPROMISED` status via webhook.
+**Current:** `_send_slack_alert()` in `ensemble_ai/workflow.py` sends a Slack message on `COMPROMISED` status via webhook.
 
 **Configuration:** Set env var:
 ```
@@ -183,11 +183,11 @@ Ran Semgrep on the Ensemble AI codebase itself. Findings:
 | Finding | Severity | Status |
 |---|---|---|
 | `app.py` binds to `0.0.0.0` (all interfaces) | INFO | Acceptable behind a reverse proxy |
-| `tools.py` `write_and_run_exploit_tool` executes arbitrary code | CRITICAL | Mitigated by `setrlimit` + stripped env + path traversal protection. Production: use Docker. |
+| `ensemble_ai/workflow.py` `write_and_run_exploit_tool` executes arbitrary code | CRITICAL | Mitigated by `setrlimit` + stripped env + path traversal protection. Production: use Docker. |
 | `db.py` SQLite file permissions not restricted | LOW | Set `chmod 600 scratch/state.db` in production |
 | `run_agents.py` logs Gemini key pool metadata | INFO | Logs only pool key count (no key material or prefixes logged) |
 | `app.py` optional auth on admin and `/ws` endpoints | INFO | Set `ENSEMBLE_ADMIN_API_KEY` to enforce constant-time `X-API-Key` / WS auth |
-| `tools.py` `safe_env` strips all env vars except PATH | GOOD | Defense-in-depth, keep |
-| `tools.py` path traversal protection via `commonpath` | GOOD | Verified working, keep |
+| `ensemble_ai/workflow.py` `safe_env` strips all env vars except PATH | GOOD | Defense-in-depth, keep |
+| `ensemble_ai/workflow.py` path traversal protection via `commonpath` | GOOD | Verified working, keep |
 
 **No critical vulnerabilities in the tool's own code.** The main risk is the exploit sandbox (documented in §1).

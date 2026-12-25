@@ -2,10 +2,13 @@ name: Ensemble AI — CI & SAST Scan
 
 on:
   push:
-    branches: [main, master]
+    branches: [main]
   pull_request:
-    branches: [main, master]
+    branches: [main]
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   lint-and-test:
@@ -14,29 +17,38 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-python@v5
+      - name: Install uv
+        uses: astral-sh/setup-uv@v4
         with:
-          python-version: "3.11"
+          enable-cache: true
 
-      - uses: actions/setup-node@v4
+      - name: Set up Python 3.11
+        run: uv python install 3.11
+
+      - name: Install dependencies (frozen)
+        run: uv sync --frozen
+
+      - name: Ruff lint
+        run: uv run ruff check app.py demo_replay.py run_agents.py ensemble_ai tests
+
+      - name: Pytest suite
+        env:
+          ENSEMBLE_ALLOW_UNAUTH_LOCAL: "1"
+        run: uv run pytest -v
+
+      - name: Set up Node 20
+        uses: actions/setup-node@v4
         with:
           node-version: "20"
-          cache: "npm"
-          cache-dependency-path: "frontend/package-lock.json"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
 
-      - name: Install Python test & lint dependencies
+      - name: Typecheck & build frontend
+        working-directory: frontend
         run: |
-          python -m pip install --upgrade pip
-          pip install fastapi uvicorn cryptography prometheus-client pydantic python-dotenv httpx websockets pytest ruff
-
-      - name: Run Ruff lint check
-        run: ruff check app.py demo_replay.py run_agents.py ensemble_ai tests
-
-      - name: Run pytest suite
-        run: pytest -v
-
-      - name: Build frontend
-        run: cd frontend && npm ci && npm run build
+          npm ci
+          npx tsc --noEmit
+          npm run build
 
   sast-scan:
     name: Semgrep SAST Scan
@@ -44,16 +56,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install Semgrep
-        run: pip install semgrep
+      - name: Install uv
+        uses: astral-sh/setup-uv@v4
 
-      - name: Run Semgrep on mock_app/
-        run: |
-          semgrep scan --config=auto --json mock_app/ > sast_results.json || true
-          cat sast_results.json | jq '.results | length' | xargs -I{} echo "Findings: {}"
+      - name: Blocking SAST scan on application code
+        run: uvx semgrep scan --config=auto --error app.py ensemble_ai/ frontend/src/
 
-      - name: Upload SAST results
+      - name: Demo target SAST scan (mock_app)
+        run: uvx semgrep scan --config=auto --json mock_app/ > sast_results.json || true
+
+      - name: Upload mock_app SAST artifact
         uses: actions/upload-artifact@v4
         with:
-          name: sast-results
+          name: mock-app-sast-results
           path: sast_results.json

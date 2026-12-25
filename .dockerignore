@@ -1,0 +1,14 @@
+.git
+.github
+.venv
+__pycache__
+*.pyc
+.pytest_cache
+.ruff_cache
+tests
+scratch
+reports
+.env
+agent_config.yaml
+frontend/node_modules
+frontend/dist
