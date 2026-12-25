@@ -52,3 +52,6 @@ waf_rules/*.conf
 *.swp
 .DS_Store
 Thumbs.db
+frontend/dist/
+scratch/.dev_*.key
+reports/compliance_report_*
