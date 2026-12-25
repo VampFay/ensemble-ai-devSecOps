@@ -118,6 +118,6 @@ def test_websocket_auth_rejection_and_success(client):
             ws.receive_json()
     assert bad_exc.value.code == 4401
 
-    with client.websocket_connect("/ws?api_key=test-secret-key") as ws:
+    with client.websocket_connect("/ws", subprotocols=["ensemble-v1", "test-secret-key"]) as ws:
         initial_state = ws.receive_json()
         assert initial_state["active_agent"] == "IDLE"

@@ -6,6 +6,7 @@ import json
 import logging
 import logging.handlers
 import os
+import urllib.parse
 import urllib.request
 from datetime import datetime
 from typing import Any
@@ -35,20 +36,24 @@ def _forward_to_siem(agent: str, msg: str, status: str) -> None:
 
 
 def _send_slack_alert(msg: str) -> None:
-    """Send a critical alert to Slack via webhook URL when configured."""
+    """Send a critical alert to Slack via validated HTTPS webhook URL when configured."""
     webhook = os.environ.get("SLACK_WEBHOOK_URL")
     if not webhook:
+        return
+    parsed = urllib.parse.urlparse(webhook)
+    if parsed.scheme != "https" or parsed.hostname != "hooks.slack.com":
+        logger.warning("Blocked invalid SLACK_WEBHOOK_URL (must be https://hooks.slack.com/...)")
         return
     try:
         data = json.dumps({"text": f"Ensemble AI Alert: {msg}"}).encode()
         req = urllib.request.Request(webhook, data=data, headers={"Content-Type": "application/json"})
-        urllib.request.urlopen(req, timeout=3)
+        with urllib.request.urlopen(req, timeout=5):
+            pass
     except Exception as exc:
         logger.debug("Slack alert failed: %s", exc)
 
 
 def compute_confidence(sast_clean: bool, exploit_verified: bool, patch_applied: bool) -> int:
-    """Compute confidence from verification signals instead of hard-coded scores."""
     score = 50
     if sast_clean:
         score += 25
@@ -77,7 +82,6 @@ def update_state(
     waf_rule_file: str | None = None,
     deploy_status: str | None = None,
 ) -> None:
-    """Write structured telemetry and agent activity to SQLite."""
     timestamp = datetime.now().strftime("%H:%M:%S")
     db.update_system_state(
         agent=agent,
@@ -109,14 +113,11 @@ def update_state(
 
 
 def request_approval(vuln_class: str, waf_rule_file: str, summary: str) -> str:
-    """Move the workflow into the approval gate."""
-    conn = db.get_db_connection()
-    conn.execute(
-        "UPDATE system_state SET awaiting_approval = 1, approved = 0, deploy_status = 'AWAITING_APPROVAL' "
-        "WHERE id = 1"
-    )
-    conn.commit()
-    conn.close()
+    with db.db_conn() as conn:
+        conn.execute(
+            "UPDATE system_state SET awaiting_approval = 1, approved = 0, deploy_status = 'AWAITING_APPROVAL' "
+            "WHERE id = 1"
+        )
     db.invalidate_state_cache()
 
     details = f"Vuln: {vuln_class}, WAF: {waf_rule_file}"
@@ -136,41 +137,32 @@ def request_approval(vuln_class: str, waf_rule_file: str, summary: str) -> str:
 
 
 def approve_deployment(actor: str = "human", details: str = "WAF deployment approved") -> None:
-    """Approve a pending deployment from one canonical code path."""
-    conn = db.get_db_connection()
-    conn.execute(
-        "UPDATE system_state SET awaiting_approval = 0, approved = 1, deploy_status = 'DEPLOYED' WHERE id = 1"
-    )
-    conn.commit()
-    conn.close()
+    with db.db_conn() as conn:
+        conn.execute(
+            "UPDATE system_state SET awaiting_approval = 0, approved = 1, deploy_status = 'DEPLOYED' WHERE id = 1"
+        )
     db.invalidate_state_cache()
     db.log_audit(actor, "approved_deployment", details=details)
 
 
 def reject_deployment(actor: str = "human", details: str = "WAF deployment rejected") -> None:
-    """Reject a pending deployment from one canonical code path."""
-    conn = db.get_db_connection()
-    conn.execute(
-        "UPDATE system_state SET awaiting_approval = 0, approved = 0, deploy_status = 'REJECTED' WHERE id = 1"
-    )
-    conn.commit()
-    conn.close()
+    with db.db_conn() as conn:
+        conn.execute(
+            "UPDATE system_state SET awaiting_approval = 0, approved = 0, deploy_status = 'REJECTED' WHERE id = 1"
+        )
     db.invalidate_state_cache()
     db.log_audit(actor, "rejected_deployment", details=details)
 
 
 def get_approval_status() -> tuple[int, str]:
-    """Return the current approval flag and deployment status."""
-    conn = db.get_db_connection()
-    row = conn.execute("SELECT approved, deploy_status FROM system_state WHERE id = 1").fetchone()
-    conn.close()
+    with db.db_conn() as conn:
+        row = conn.execute("SELECT approved, deploy_status FROM system_state WHERE id = 1").fetchone()
     if not row:
         return 0, "PENDING"
     return int(row[0] or 0), str(row[1] or "PENDING")
 
 
 def ingest_sast_report(sast_report: dict[str, Any]) -> int:
-    """Register SAST findings and start the triage telemetry cycle."""
     findings = sast_report.get("results", [])
     vulnerabilities_created = 0
 
@@ -185,13 +177,14 @@ def ingest_sast_report(sast_report: dict[str, Any]) -> int:
         message = finding.get("extra", {}).get("message", "Vulnerability detected")
         cwe_info = enrich_finding(check_id)
 
-        db.create_vulnerability(
+        _, created = db.create_vulnerability_with_status(
             target_file=path,
             vuln_class=check_id,
             cwe_id=cwe_info["cwe_id"],
             cvss=cwe_info["cvss"],
         )
-        vulnerabilities_created += 1
+        if created:
+            vulnerabilities_created += 1
 
         update_state(
             "TRIAGE",
