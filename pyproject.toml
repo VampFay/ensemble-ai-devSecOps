@@ -1,6 +1,6 @@
 [project]
 name = "ensemble-ai"
-version = "0.1.0"
+version = "1.0.0"
 description = "Autonomous DevSecOps swarm: adversarial vulnerability triage, patching, and compliance reporting via 5 Band-coordinated CrewAI agents."
 readme = "README.md"
 requires-python = ">=3.11"
