@@ -7,6 +7,7 @@ import json
 import logging
 import logging.handlers
 import os
+import ssl
 import urllib.parse
 from datetime import datetime
 from typing import Any
@@ -49,7 +50,9 @@ def _send_slack_alert(msg: str) -> None:
         path = parsed.path or "/"
         if parsed.query:
             path = f"{path}?{parsed.query}"
-        conn = http.client.HTTPSConnection("hooks.slack.com", timeout=5)
+        ssl_ctx = ssl.create_default_context()
+        # nosemgrep: python.lang.security.audit.httpsconnection-detected.httpsconnection-detected
+        conn = http.client.HTTPSConnection("hooks.slack.com", timeout=5, context=ssl_ctx)
         try:
             conn.request("POST", path, body=data, headers={"Content-Type": "application/json"})
             conn.getresponse().read()
