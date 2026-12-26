@@ -1,6 +1,6 @@
 # Ensemble AI
 
-[![CI](https://github.com/VampFay/ensemble-ai-devsecops/actions/workflows/ensemble-ai.yml/badge.svg)](https://github.com/VampFay/ensemble-ai-devsecops/actions/workflows/ensemble-ai.yml)
+[![CI](https://github.com/VampFay/ensemble-ai-devSecOps/actions/workflows/ensemble-ai.yml/badge.svg)](https://github.com/VampFay/ensemble-ai-devSecOps/actions/workflows/ensemble-ai.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](pyproject.toml)
 [![Tests](https://img.shields.io/badge/tests-16%20passed-brightgreen.svg)](tests/)
@@ -25,7 +25,7 @@ flowchart LR
 Use this path for local evaluation without external agent credentials or LLM API keys.
 
 ```bash
-git clone https://github.com/VampFay/ensemble-ai-devsecops.git
+git clone https://github.com/VampFay/ensemble-ai-devSecOps.git
 cd ensemble-ai-devsecops
 uv sync
 ENSEMBLE_ALLOW_UNAUTH_LOCAL=1 uv run python app.py
